@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>DoAm – Daily Action Manager</title>
+    <meta name="description" content="Minimalistic PWA for daily action management with persistent reminders.">
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#F3F0F5">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;700;900&display=swap');
+
+        :root {
+            --m3-primary: #6750A4;
+            --accent-color: var(--m3-primary);
+            --surface: #F3F0F5;
+            --on-surface: #1C1B1F;
+            --surface-variant: #E7E1E1;
+            --radius-large: 28px;
+        }
+
+        body {
+            font-family: 'Poppins', sans-serif;
+            background-color: var(--surface);
+            color: var(--on-surface);
+            transition: background-color 0.4s ease;
+            -webkit-tap-highlight-color: transparent;
+            overflow-x: hidden;
+        }
+
+        .m3-view-container {
+            animation: m3-fade-scale 0.4s cubic-bezier(0.05, 0.7, 0.1, 1);
+        }
+
+        @keyframes m3-fade-scale {
+            from { opacity: 0; transform: scale(0.95); }
+            to { opacity: 1; transform: scale(1); }
+        }
+
+        .m3-card {
+            background-color: #FFFFFF;
+            border-radius: var(--radius-large);
+            padding: 24px;
+            margin-bottom: 16px;
+            border: 1px solid rgba(0, 0, 0, 0.04);
+            transition: all 0.2s ease;
+        }
+        .m3-card:active { background-color: var(--surface-variant); transform: scale(0.99); }
+
+        .m3-nav {
+            background-color: #F7F2FA;
+            border-top: 1px solid rgba(0, 0, 0, 0.05);
+            height: 80px;
+            display: flex;
+            align-items: center;
+            justify-content: space-around;
+            padding-bottom: 24px;
+        }
+        .m3-nav-btn {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 4px;
+            position: relative;
+        }
+        .nav-pill {
+            width: 64px;
+            height: 32px;
+            border-radius: 16px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: background-color 0.3s ease;
+        }
+        .tab-active .nav-pill { background-color: #E8DEF8; }
+        .tab-active svg { color: var(--m3-primary); }
+        .tab-active span { font-weight: 900; color: #1D192B; }
+        
+        .m3-fab {
+            position: fixed;
+            bottom: 100px;
+            right: 16px;
+            width: 72px;
+            height: 72px;
+            border-radius: 20px;
+            background-color: var(--m3-primary);
+            color: white;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.15);
+            z-index: 50;
+        }
+
+        #main-header {
+            background-color: var(--surface);
+            padding: 16px 16px 8px 24px;
+            z-index: 30;
+            transition: all 0.3s ease;
+        }
+        
+        ::-webkit-scrollbar { display: none; }
+        input, select, textarea { outline: none; }
+    </style>
+</head>
+<body class="min-h-screen">
+    
+    <!-- Evening Review Overlay -->
+    <div id="evening-ritual-view" class="fixed inset-0 z-50 bg-[#1C1B1F] text-white px-6 pt-20 pb-12 overflow-y-auto hidden">
+        <div class="max-w-md mx-auto space-y-8">
+            <div class="space-y-2 text-center">
+                <h2 class="text-4xl font-black">Ritual</h2>
+                <p class="text-neutral-400 font-bold uppercase tracking-widest text-[11px]">Daily Integrity Check</p>
+                <div class="grid grid-cols-2 gap-4 mt-8">
+                    <div class="bg-white/5 rounded-2xl p-6 text-center">
+                        <p id="stats-done" class="text-4xl font-black">0</p>
+                        <p class="text-[10px] font-black uppercase tracking-widest opacity-40 mt-1">Done</p>
+                    </div>
+                    <div class="bg-white/5 rounded-2xl p-6 text-center">
+                        <p id="stats-streak" class="text-4xl font-black">0</p>
+                        <p class="text-[10px] font-black uppercase tracking-widest opacity-40 mt-1">Streak</p>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="space-y-4">
+                <h3 class="text-xl font-bold">Unfinished Commitments</h3>
+                <div id="ritual-unfinished-list" class="space-y-3"></div>
+            </div>
+
+            <button id="close-ritual" class="w-full bg-white text-black py-5 rounded-[24px] font-black active:scale-95 transition-transform">
+                Complete Ritual
+            </button>
+        </div>
+    </div>
+
+    <!-- Top App Bar -->
+    <header id="main-header" class="fixed top-0 left-0 right-0 z-30 flex flex-col pt-12 pb-4 px-6 bg-[var(--surface)]">
+        <p id="header-date" class="text-[11px] font-black uppercase tracking-[0.2em] text-[var(--accent-color)] mb-1">MARCH 22, 2026</p>
+        <h1 id="view-title" class="text-4xl font-black tracking-tight text-[#1C1B1F]">Today</h1>
+    </header>
+
+    <!-- Floating Action Button -->
+    <button id="fab-add" onclick="switchTab('plan')" class="m3-fab active:scale-[0.85] transition-transform">
+        <svg class="w-10 h-10" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M12 6v12m6-6H4"></path></svg>
+    </button>
+
+    <main class="px-4 pt-36 pb-32 max-w-lg mx-auto min-h-screen">
+        <!-- View: Today -->
+        <section id="view-today" class="m3-view-container space-y-4">
+            <div id="task-list" class="space-y-4">
+                <div class="m3-card text-center opacity-50">
+                    <p class="font-bold italic">No commitments for today.</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- View: Plan -->
+        <section id="view-plan" class="hidden m3-view-container">
+            <div class="m3-card !p-0 overflow-hidden">
+                <form id="plan-form" class="divide-y divide-neutral-100">
+                    <div class="p-6 space-y-1">
+                        <label class="block text-[11px] font-black uppercase tracking-widest text-neutral-400">Title</label>
+                        <input type="text" id="task-title" required class="w-full bg-transparent py-2 text-2xl font-black placeholder-neutral-200" placeholder="New commitment">
+                    </div>
+                    
+                    <div class="grid grid-cols-2 divide-x divide-neutral-100">
+                        <div class="p-6 space-y-1">
+                            <label class="block text-[11px] font-black uppercase tracking-widest text-neutral-400">Time</label>
+                            <input type="time" id="task-time" required class="w-full bg-transparent py-2 text-xl font-bold">
+                        </div>
+                        <div class="p-6 space-y-1">
+                            <label class="block text-[11px] font-black uppercase tracking-widest text-neutral-400">Priority</label>
+                            <select id="task-priority" class="w-full bg-transparent py-2 text-xl font-bold appearance-none">
+                                <option value="High">High</option>
+                                <option value="Medium" selected>Medium</option>
+                                <option value="Low">Low</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="p-6 space-y-1">
+                        <label class="block text-[11px] font-black uppercase tracking-widest text-neutral-400">Actions (One per line)</label>
+                        <textarea id="task-subtasks" class="w-full bg-transparent py-2 text-[15px] font-bold placeholder-neutral-200 min-h-[100px] resize-none"></textarea>
+                    </div>
+
+                    <div class="p-6 flex items-center justify-between bg-neutral-50/50">
+                        <div class="flex items-center space-x-3">
+                            <div class="w-8 h-8 rounded-full bg-[var(--accent-color)]/10 flex items-center justify-center">
+                                <svg class="w-4 h-4 text-[var(--accent-color)]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"></path></svg>
+                            </div>
+                            <span class="text-[11px] font-black uppercase tracking-widest text-neutral-600">Geo-Tag</span>
+                        </div>
+                        <button type="button" id="btn-location" class="text-[10px] font-black bg-white px-4 py-2 rounded-full border border-neutral-200 active:scale-90 transition-transform">Pin Location</button>
+                        <input type="hidden" id="task-location" value="">
+                    </div>
+                    
+                    <div class="p-6 flex items-center space-x-3 bg-white">
+                        <input type="checkbox" id="task-private" class="w-6 h-6 rounded-lg accent-[var(--accent-color)]">
+                        <label for="task-private" class="text-[11px] font-black uppercase tracking-widest text-neutral-400">Private Commitment</label>
+                    </div>
+
+                    <div class="p-8">
+                        <button type="submit" class="w-full bg-[var(--accent-color)] text-white py-5 rounded-[24px] font-black shadow-lg shadow-[var(--accent-color)]/20 active:scale-[0.97] transition-all">
+                            Release Action
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </section>
+
+        <!-- View: Preferences -->
+        <section id="view-settings" class="hidden m3-view-container space-y-6">
+            <div class="space-y-4">
+                <div class="m3-card">
+                    <div class="flex items-center justify-between py-2">
+                        <div class="flex items-center space-x-4">
+                            <div class="w-12 h-12 rounded-2xl bg-orange-100 flex items-center justify-center text-orange-600">
+                                <svg class="w-6 h-6" fill="currentColor" viewBox="0 0 24 24"><path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3z"/></svg>
+                            </div>
+                            <div>
+                                <p class="font-black text-lg">Voice Logic</p>
+                                <p class="text-[12px] font-bold text-neutral-400">Spoken notifications</p>
+                            </div>
+                        </div>
+                        <label class="relative inline-flex items-center cursor-pointer">
+                            <input type="checkbox" id="setting-voice" class="sr-only peer">
+                            <div class="w-14 h-8 bg-neutral-200 rounded-full peer peer-checked:bg-[var(--accent-color)] after:content-[''] after:absolute after:top-1 after:left-1 after:bg-white after:rounded-full after:h-6 after:w-6 after:transition-all peer-checked:after:translate-x-6"></div>
+                        </label>
+                    </div>
+                </div>
+
+                <div class="m3-card">
+                    <div class="flex items-center justify-between py-2">
+                        <div class="flex items-center space-x-4">
+                            <div class="w-12 h-12 rounded-2xl bg-green-100 flex items-center justify-center text-green-600">
+                                <svg class="w-6 h-6" fill="currentColor" viewBox="0 0 24 24"><path d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/></svg>
+                            </div>
+                            <div>
+                                <p class="font-black text-lg">WhatsApp</p>
+                                <p class="text-[12px] font-bold text-neutral-400">Daily integrity sync</p>
+                            </div>
+                        </div>
+                        <label class="relative inline-flex items-center cursor-pointer">
+                            <input type="checkbox" id="setting-whatsapp" class="sr-only peer">
+                            <div class="w-14 h-8 bg-neutral-200 rounded-full peer peer-checked:bg-[var(--accent-color)] after:content-[''] after:absolute after:top-1 after:left-1 after:bg-white after:rounded-full after:h-6 after:w-6 after:transition-all peer-checked:after:translate-x-6"></div>
+                        </label>
+                    </div>
+                    <div class="mt-4 px-2">
+                        <input type="tel" id="setting-phone" class="w-full bg-neutral-50 py-3 px-4 rounded-xl font-bold border border-neutral-100" placeholder="+233 ...">
+                    </div>
+                </div>
+
+                <div class="m3-card">
+                    <div class="flex items-center justify-between py-2">
+                        <div class="flex items-center space-x-4">
+                            <div class="w-12 h-12 rounded-2xl bg-blue-100 flex items-center justify-center text-blue-600">
+                                <svg class="w-6 h-6" fill="currentColor" viewBox="0 0 24 24"><path d="M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z"/></svg>
+                            </div>
+                            <div>
+                                <p class="font-black text-lg">Privacy Shield</p>
+                                <p class="text-[12px] font-bold text-neutral-400">Biometric lock</p>
+                            </div>
+                        </div>
+                        <label class="relative inline-flex items-center cursor-pointer">
+                            <input type="checkbox" id="setting-privacy" class="sr-only peer">
+                            <div class="w-14 h-8 bg-neutral-200 rounded-full peer peer-checked:bg-[var(--accent-color)] after:content-[''] after:absolute after:top-1 after:left-1 after:bg-white after:rounded-full after:h-6 after:w-6 after:transition-all peer-checked:after:translate-x-6"></div>
+                        </label>
+                    </div>
+                </div>
+            </div>
+            
+            <button id="test-notification" class="w-full bg-[var(--accent-color)]/10 text-[var(--accent-color)] py-5 rounded-[28px] font-black uppercase tracking-[0.2em] text-xs">
+                Test Push Engine
+            </button>
+        </section>
+    </main>
+
+    <!-- Navigation Bar -->
+    <nav class="fixed bottom-0 left-0 right-0 m3-nav z-40">
+        <button id="tab-today" class="m3-nav-btn tab-active" onclick="switchTab('today')">
+            <div class="nav-pill">
+                <svg class="w-6 h-6" fill="currentColor" viewBox="0 0 24 24"><path d="M19 4h-1V2h-2v2H8V2H6v2H5c-1.11 0-1.99.9-1.99 2L3 20c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 16H5V10h14v10zm0-12H5V6h14v2zm-7 5h5v5h-5z"></path></svg>
+            </div>
+            <span class="text-[12px] font-bold">Today</span>
+        </button>
+        <button id="tab-plan" class="m3-nav-btn" onclick="switchTab('plan')">
+            <div class="nav-pill">
+                <svg class="w-6 h-6" fill="currentColor" viewBox="0 0 24 24"><path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 2 2h12c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"></path></svg>
+            </div>
+            <span class="text-[12px] font-bold">Plan</span>
+        </button>
+        <button id="tab-settings" class="m3-nav-btn" onclick="switchTab('settings')">
+            <div class="nav-pill">
+                <svg class="w-6 h-6" fill="currentColor" viewBox="0 0 24 24"><path d="M13.85 22.25h-3.7c-.74 0-1.36-.54-1.45-1.27l-.27-1.89c-.27-.14-.53-.29-.79-.46l-1.8.72c-.7.26-1.47-.03-1.81-.65L2.2 15.53c-.35-.66-.2-1.44.36-1.88l1.53-1.19c-.01-.15-.02-.3-.02-.46 0-.15.01-.31.02-.46l-1.52-1.19c-.59-.45-.74-1.26-.37-1.88l1.83-3.19c.34-.61 1.08-.91 1.81-.65l1.79.72c.26-.17.52-.33.79-.46l.27-1.89c.09-.73.72-1.27 1.45-1.27h3.7c.74 0 1.36.54 1.45 1.27l.27 1.89c.27.14.53.29.79.46l1.8-.72c.71-.26 1.48.03 1.82.65l1.84 3.18c.36.66.2 1.44-.36 1.88l-1.52 1.19c.01.15.02.3.02.46s-.01.31-.02.46l1.52 1.19c.56.44.72 1.23.37 1.88l-1.84 3.19c-.34.62-1.11.9-1.81.65l-1.8-.72c-.26.17-.52.33-.79.46l-.27 1.89c-.09.73-.72 1.27-1.45 1.27zM12 15.5c1.93 0 3.5-1.57 3.5-3.5s-1.57-3.5-3.5-3.5-3.5 1.57-3.5 3.5 1.57 3.5 3.5 3.5z"></path></svg>
+            </div>
+            <span class="text-[12px] font-bold">Prefs</span>
+        </button>
+    </nav>
+
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="supabase-config.js"></script>
+    <script src="main.js"></script>
+    <script>
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('service-worker.js');
+            });
+        }
+    </script>
+</body>
+</html>
